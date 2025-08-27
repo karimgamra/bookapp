@@ -1,75 +1,181 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { searchBook } from '@/api/books';
+import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'expo-router'; // Use useRouter instead of useNavigation for Expo Router
+import { useState } from 'react';
+import { FlatList, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { HelloWave } from '@/components/HelloWave';
-import ParallaxScrollView from '@/components/ParallaxScrollView';
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
+// Helper function to generate cover URL
+const coverUrl = (coverId) => {
+  const fallbackImage = 'https://via.placeholder.com/60x90?text=No+Cover';
+  if (!coverId) {
+    return fallbackImage;
+  }
+  return `https://covers.openlibrary.org/b/id/${coverId}-M.jpg`; // Medium size for Open Library
+};
 
 export default function HomeScreen() {
+  const [q, setQ] = useState('harry potter');
+  const [isFocused, setIsFocused] = useState(false); // Track input focus state
+  const { data = [], isFetching, error , isLoading , isError} = useQuery({
+    queryKey: ['books', q],
+    queryFn: () => searchBook(q),
+  });
+
+  
+
+  if (error) {
+    console.error('Query error:', error);
+  }
+  const router = useRouter(); 
+
+  if (isError) return <Text style={styles.errorText}>there was an error...</Text>
+  if (isLoading) return <Text style={styles.loadingText}>Loading...</Text>
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.container}>
+        <View style={styles.innerContainer}>
+          <TextInput
+            value={q}
+            placeholder="Search books"
+            onChangeText={setQ}
+            style={[styles.inputText, isFocused && styles.inputTextFocused]}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            placeholderTextColor="#9ca3af" // Gray placeholder
+          />
+          {isFetching ? (
+            <Text style={styles.loadingText}>Loading...</Text>
+          ) : error ? (
+            <Text style={styles.errorText}>Error: {error.message}</Text>
+          ) : (
+            <FlatList
+              data={data}
+              keyExtractor={(item, index) => `${item.key || index}`}
+              renderItem={({ item }) => {
+               
+               
+                return (
+                  <TouchableOpacity
+                    onPress={() => router.push(`/book/${item.key}`)}
+                    activeOpacity={0.8}
+                  >
+                    <View style={styles.bookItem}>
+                      <Image
+                        source={{ uri: coverUrl(item.cover_i) }}
+                        style={styles.bookCover}
+                        resizeMode="cover"
+                        onError={(e) => console.log('Image load error:', e.nativeEvent.error)}
+                      />
+                      <View style={styles.bookDetails}>
+                        <Text style={styles.bookTitle}>{item.title}</Text>
+                        <Text style={styles.bookAuthor}>
+                          {item.author_name || 'Unknown Author'}
+                        </Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                );
+              }}
+              ListEmptyComponent={<Text style={styles.emptyText}>No books found</Text>}
+              contentContainerStyle={styles.listContent}
+            />
+          )}
+        </View>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
+  container: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+  },
+  innerContainer: {
+    flex: 1,
+    paddingHorizontal: 12,
+    paddingTop: 50,
+  },
+  inputText: {
+    backgroundColor: '#ffffff',
+    marginBottom: 20,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    fontSize: 16,
+    fontFamily: 'SpaceMono',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 3,
+    color: '#1f2937',
+  },
+  inputTextFocused: {
+    borderColor: '#3b82f6',
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  loadingText: {
+    textAlign: 'center',
+    color: '#6b7280',
+    fontSize: 16,
+    marginTop: 20,
+  },
+  errorText: {
+    textAlign: 'center',
+    color: '#ef4444',
+    fontSize: 16,
+    marginTop: 20,
+  },
+  bookItem: {
+    flexDirection: 'column', // Stack cover + details
     alignItems: 'center',
-    gap: 8,
+    padding: 16,
+    marginBottom: 24,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  bookCover: {
+    width: '100%',
+    height: 300, // Taller like a reel
+    borderRadius: 12,
+    marginBottom: 16,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  bookDetails: {
+    width: '100%',
+    alignItems: 'flex-start',
+    paddingHorizontal: 8,
+  },
+  bookTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    fontFamily: 'SpaceMono',
+    marginBottom: 6,
+    color: '#111827',
+  },
+  bookAuthor: {
+    color: '#6b7280',
+    fontSize: 15,
+    fontFamily: 'SpaceMono',
+  },
+  emptyText: {
+    textAlign: 'center',
+    color: '#6b7280',
+    fontSize: 16,
+    marginTop: 20,
+  },
+  listContent: {
+    paddingBottom: 40,
   },
 });
